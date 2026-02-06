@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Battle Bag: Web Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser-arcade-physics.min.js"></script>
+    <style>
+        body { margin: 0; background: #1a1a1a; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; font-family: sans-serif; }
+        #game-container { border: 4px solid #333; border-radius: 15px; overflow: hidden; }
+    </style>
+</head>
+<body>
+    <div id="game-container"></div>
+<script>
+const GRID_SIZE = 50;
+const BAG_X = 50;
+const BAG_Y = 350;
+const COLUMNS = 5;
+const ROWS = 4;
+
+class MainScene extends Phaser.Scene {
+    constructor() { super('MainScene'); }
+
+    preload() {
+        // Simple colorful shapes to represent units/enemies
+        this.load.image('soldier', 'https://via.placeholder.com/45/44ccff/ffffff?text=S');
+        this.load.image('gun', 'https://via.placeholder.com/45/ffcc00/000000?text=G');
+        this.load.image('enemy', 'https://via.placeholder.com/40/ff4444/ffffff?text=E');
+        this.load.image('bg', 'https://via.placeholder.com/375/222222/222222');
+    }
+
+    create() {
+        this.add.image(187, 333, 'bg');
+        this.score = 0;
+        this.scoreText = this.add.text(20, 20, 'Kills: 0', { fontSize: '24px', fill: '#fff' });
+
+        // 1. Create the Bag Grid
+        this.gridGraphics = this.add.graphics();
+        this.gridGraphics.lineStyle(2, 0x444444);
+        for (let i = 0; i <= COLUMNS; i++) {
+            this.gridGraphics.moveTo(BAG_X + i * GRID_SIZE, BAG_Y);
+            this.gridGraphics.lineTo(BAG_X + i * GRID_SIZE, BAG_Y + (ROWS * GRID_SIZE));
+        }
+        for (let j = 0; j <= ROWS; j++) {
+            this.gridGraphics.moveTo(BAG_X, BAG_Y + j * GRID_SIZE);
+            this.gridGraphics.lineTo(BAG_X + (COLUMNS * GRID_SIZE), BAG_Y + j * GRID_SIZE);
+        }
+        this.gridGraphics.strokePath();
+
+        // 2. Battle Area
+        this.enemies = this.physics.add.group();
+        this.bullets = this.physics.add.group();
+        
+        // 3. Setup Draggable Items
+        this.spawnDraggable(100, 580, 'soldier', 'unit');
+        this.spawnDraggable(200, 580, 'gun', 'weapon');
+
+        // 4. Combat Loop
+        this.time.addEvent({ delay: 1500, callback: this.spawnEnemy, callbackScope: this, loop: true });
+        this.time.addEvent({ delay: 800, callback: this.autoFire, callbackScope: this, loop: true });
+
+        // Collisions
+        this.physics.add.overlap(this.bullets, this.enemies, (bullet, enemy) => {
+            bullet.destroy();
+            enemy.destroy();
+            this.score++;
+            this.scoreText.setText('Kills: ' + this.score);
+        });
+    }
+
+    spawnDraggable(x, y, texture, type) {
+        let item = this.add.sprite(x, y, texture).setInteractive();
+        item.type = type;
+        this.input.setDraggable(item);
+
+        item.on('drag', (pointer, dragX, dragY) => {
+            item.x = dragX;
+            item.y = dragY;
+        });
+
+        item.on('dragend', () => {
+            // Snap to Grid Logic
+            let gridX = Math.floor((item.x - BAG_X) / GRID_SIZE);
+            let gridY = Math.floor((item.y - BAG_Y) / GRID_SIZE);
+
+            if (gridX >= 0 && gridX < COLUMNS && gridY >= 0 && gridY < ROWS) {
+                item.x = BAG_X + (gridX * GRID_SIZE) + GRID_SIZE / 2;
+                item.y = BAG_Y + (gridY * GRID_SIZE) + GRID_SIZE / 2;
+                item.isInBag = true;
+            } else {
+                // Return to tray if dropped outside
+                item.x = x;
+                item.y = y;
+                item.isInBag = false;
+            }
+        });
+    }
+
+    spawnEnemy() {
+        let x = Phaser.Math.Between(50, 325);
+        let enemy = this.enemies.create(x, -20, 'enemy');
+        enemy.setVelocityY(80);
+    }
+
+    autoFire() {
+        this.children.list.forEach(item => {
+            if (item.isInBag && item.type === 'soldier') {
+                let bullet = this.bullets.create(item.x, item.y - 200, 'gun').setScale(0.5);
+                bullet.setTint(0xffff00);
+                this.physics.moveTo(bullet, item.x, -100, 300);
+            }
+        });
+    }
+
+    update() {
+        this.enemies.children.iterate(e => { if (e && e.y > 667) e.destroy(); });
+    }
+}
+
+const config = {
+    type: Phaser.AUTO,
+    parent: 'game-container',
+    width: 375,
+    height: 667,
+    physics: { default: 'arcade' },
+    scene: MainScene
+};
+new Phaser.Game(config);
+</script>
+</body>
+</html>
